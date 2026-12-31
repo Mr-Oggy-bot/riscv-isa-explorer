@@ -13,6 +13,14 @@ someone silently. Each release below records its catalogue size.
 
 ## [Unreleased]
 
+### Fixed
+
+- **Zce with F brings in Zcf on RV32** (#935). `RV32I`, `Zce` and `F` (or
+  `D`, which requires `F`) left `Zcf` out, so C.FLW, C.FLWSP, C.FSW and
+  C.FSWSP were missing from the instruction catalogue, and adding `Zclsd`,
+  which excludes `Zcf`, was accepted. `Zce` without `F`, or on a 64-bit or
+  128-bit base, is unchanged.
+
 ## [1.22.0] - 2026-12-29
 
 Catalogue: 215 -> 216 entries. `Smidctrl` is added (#840), and `Zvdot4a` is

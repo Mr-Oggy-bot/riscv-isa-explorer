@@ -166,7 +166,7 @@ test('what every branch of a choice requires is required outright', () => {
   // real edges — dropping the group entirely would understate them as zero.
   assert.deepEqual(SMART_DEPENDENCIES.Zce.sort(), ['Zca', 'Zcb', 'Zcmp', 'Zcmt']);
   const zce = DEPENDENCY_GRAPH.nodes.Zce;
-  assert.equal(zce.conditionalRequirements, true, 'the branch-specific parts are still dropped');
+  assert.equal(zce.conditionalRequirements, true, 'the branch-specific parts are not hard edges');
   assert.equal(zce.verified, undefined, 'an unmodelled conditional is not a verified absence');
   // Nothing that appears in only some branches leaks in.
   assert.ok(!SMART_DEPENDENCIES.Zce.includes('F'), 'F is only in one branch');
@@ -753,6 +753,57 @@ test('C brings Zcf only with F on a 32-bit base', () => {
   assert.ok(resolvedFor(['RV32I', 'C', 'F'], 'RV32I').has('Zcf'));
   assert.ok(!resolvedFor(['RV64I', 'C', 'F'], 'RV64I').has('Zcf'), 'Zcf is RV32-only');
   assert.ok(!resolvedFor(['C', 'F']).has('Zcf'), 'an unknown width applies nothing');
+});
+
+test('Zce brings Zcf only with F on a 32-bit base (#935)', () => {
+  assert.deepEqual(DEPENDENCY_GRAPH.nodes.Zce.requiresWhen, [
+    {
+      ext: 'Zcf',
+      when: { present: ['F'], xlenNot: [64, 128] },
+      src: 'udb',
+      ref: 'Zce.yaml requirements (conditional)',
+    },
+  ]);
+  for (const fp of ['F', 'D']) {
+    const { resolved, implied, conflicts } = resolveSelection({
+      selected: ['RV32I', 'Zce', fp],
+      base: 'RV32I',
+    });
+    assert.ok(resolved.includes('Zcf'), `RV32I + Zce + ${fp}`);
+    assert.deepEqual(implied.find((i) => i.ext === 'Zcf').path, ['Zce', 'Zcf']);
+    assert.deepEqual(conflicts, []);
+    for (const base of ['RV64I', 'RV128I']) {
+      const wide = resolveSelection({ selected: [base, 'Zce', fp], base });
+      assert.ok(!wide.resolved.includes('Zcf'), `${base} + Zce + ${fp}: Zcf is RV32-only`);
+      assert.deepEqual(wide.conflicts, []);
+    }
+    assert.ok(!resolvedFor(['Zce', fp]).has('Zcf'), 'an unknown width applies nothing');
+  }
+  for (const base of ['RV32I', 'RV32E', 'RV64I', 'RV128I']) {
+    assert.ok(!resolvedFor([base, 'Zce'], base).has('Zcf'), `${base} + Zce without F`);
+  }
+});
+
+test('Zce with F or D conflicts with Zclsd on RV32, in every selection order (#935)', () => {
+  for (const fp of ['F', 'D']) {
+    for (const [a, b, c] of [
+      ['Zce', fp, 'Zclsd'],
+      ['Zce', 'Zclsd', fp],
+      [fp, 'Zce', 'Zclsd'],
+      [fp, 'Zclsd', 'Zce'],
+      ['Zclsd', 'Zce', fp],
+      ['Zclsd', fp, 'Zce'],
+    ]) {
+      const { conflicts } = resolveSelection({ selected: ['RV32I', a, b, c], base: 'RV32I' });
+      assert.deepEqual(
+        conflicts.map((conflict) => [conflict.ext, conflict.with, conflict.path]),
+        [['Zcf', 'Zclsd', ['Zce', 'Zcf']]],
+        [a, b, c].join(' + '),
+      );
+    }
+  }
+  const withoutF = resolveSelection({ selected: ['RV32I', 'Zce', 'Zclsd'], base: 'RV32I' });
+  assert.deepEqual(withoutF.conflicts, [], 'Zce + Zclsd without F is legal');
 });
 
 test('if/then conditions: Zicfiss with U brings S, Supm follows S', () => {
