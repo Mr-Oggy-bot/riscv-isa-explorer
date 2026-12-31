@@ -1396,7 +1396,23 @@
           "ref": "Zce.yaml requirements … not: Zcd"
         }
       ],
-      "conditionalRequirements": true
+      "conditionalRequirements": true,
+      "requiresWhen": [
+        {
+          "ext": "Zcf",
+          "when": {
+            "present": [
+              "F"
+            ],
+            "xlenNot": [
+              64,
+              128
+            ]
+          },
+          "src": "udb",
+          "ref": "Zce.yaml requirements (conditional)"
+        }
+      ]
     },
     "Zcf": {
       "requires": [
