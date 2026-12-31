@@ -217,7 +217,7 @@ function extensionRequirements(requirements) {
 /**
  * Implications hidden in UDB's conditional requirements (#587): "if these
  * extensions are present (and these absent, on this width), that one is
- * required". Two shapes carry them:
+ * required". Three shapes carry them:
  *
  *   anyOf / oneOf  every branch but one is a negated extension or an xlen
  *                  guard, and the remaining branch names one extension.
@@ -225,15 +225,20 @@ function extensionRequirements(requirements) {
  *                  xlen 64, Zcf] is "F on a width other than 64 requires Zcf".
  *   if / then      the test names extensions (or their absence) and the
  *                  consequence names one extension. Zicfiss: if U then S.
+ *   anyOf / oneOf  every branch is a whole configuration for one xlen, some of
+ *                  them ruling an extension out. What all the others on that
+ *                  xlen list, and not every configuration does, is required
+ *                  with it. Zce: on 32 bits, F requires Zcf (#935).
  *
- * Anything else (a consequence on a parameter, alternative whole
- * configurations as in Zce) is not an implication between extensions and is
- * left out; the node keeps conditionalRequirements so that is never hidden.
+ * Anything else (a consequence on a parameter) is not an implication between
+ * extensions and is left out; the node keeps conditionalRequirements so that is
+ * never hidden.
  *
  * @returns {{ext: string, when: {present: string[], absent: string[], xlenNot: number[]}}[]}
  */
 function extensionImplications(requirements) {
   const out = [];
+  const XLENS = [32, 64, 128];
   const plainName = (n) =>
     n && typeof n === 'object' && n.extension && typeof n.extension.name === 'string'
       ? n.extension.name
@@ -253,6 +258,24 @@ function extensionImplications(requirements) {
     for (const key of ['anyOf', 'oneOf']) {
       const branches = node[key];
       if (!Array.isArray(branches)) continue;
+      const configs = branches.map((b) => ({
+        xlen: Array.isArray(b?.allOf) ? b.allOf.find((m) => m?.xlen)?.xlen : undefined,
+        ...extensionRequirements(b),
+      }));
+      if (configs.every((c) => XLENS.includes(c.xlen))) {
+        for (const { xlen, excluded } of configs) {
+          for (const present of excluded) {
+            const allowing = configs.filter((c) => c.xlen === xlen && !c.excluded.includes(present));
+            for (const ext of allowing[0]?.hard ?? []) {
+              if (ext === present || configs.every((c) => c.hard.includes(ext))) continue;
+              if (!allowing.every((c) => c.hard.includes(ext))) continue;
+              const xlenNot = XLENS.filter((x) => x !== xlen);
+              out.push({ ext, when: { present: [present], absent: [], xlenNot } });
+            }
+          }
+        }
+        continue;
+      }
       const positive = branches.filter((b) => plainName(b));
       if (positive.length !== 1) continue;
       const when = { present: [], absent: [], xlenNot: [] };
