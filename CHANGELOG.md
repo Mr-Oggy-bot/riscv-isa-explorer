@@ -15,6 +15,11 @@ someone silently. Each release below records its catalogue size.
 
 ### Fixed
 
+- **Zce with F brings in Zcf on RV32** (#935). `RV32I`, `Zce` and `F` (or
+  `D`, which requires `F`) left `Zcf` out, so C.FLW, C.FLWSP, C.FSW and
+  C.FSWSP were missing from the instruction catalogue, and adding `Zclsd`,
+  which excludes `Zcf`, was accepted. `Zce` without `F`, or on a 64-bit or
+  128-bit base, is unchanged.
 - **The builder switches RV32I back to RV64I after C has added Zcf** (#900).
   With RV32I, F and C, C adds Zcf, which only RV32 supports. C held it, so it
   could not be removed, and adding RV64I was refused. The swap now drops what
