@@ -1402,3 +1402,21 @@ test('an RV32-only extension picked by hand still blocks the switch to RV64I (#9
   assert.ok(!ids.includes('RV64I'), 'RV64I was added');
   noErrors(errors);
 });
+
+for (const fp of ['F', 'D']) {
+  test(`switching RV32I to RV64I drops Zcf but keeps Zce and ${fp} (#935)`, async () => {
+    const { window, document, errors } = await mount('https://example.test/');
+    byLabel(document, 'ISA Configuration Builder mode').click();
+    for (const id of ['RV32I', 'Zce', fp]) {
+      (await waitFor(() => byLabel(document, `Add ${id} to ISA Configuration Builder`))).click();
+      await waitFor(() => savedBuilder(window)?.workspaceIds.includes(id));
+    }
+    const before = savedBuilder(window).workspaceIds;
+    assert.ok(before.includes('Zcf'), `Zce + ${fp} did not add Zcf on RV32I`);
+    byLabel(document, 'Add RV64I to ISA Configuration Builder').click();
+    await waitFor(() => savedBuilder(window).workspaceIds.includes('RV64I'));
+    const expected = before.filter((id) => id !== 'RV32I' && id !== 'Zcf');
+    assert.deepEqual([...savedBuilder(window).workspaceIds].sort(), [...expected, 'RV64I'].sort());
+    noErrors(errors);
+  });
+}
